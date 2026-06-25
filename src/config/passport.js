@@ -1,0 +1,98 @@
+const passport = require('passport');
+const LocalStrategy = require('passport-local').Strategy;
+const GoogleStrategy = require('passport-google-oauth20').Strategy;
+const bcrypt = require('bcryptjs');
+const pool = require('./db');
+require('dotenv').config();
+
+passport.use(new LocalStrategy(
+  { usernameField: 'login', passwordField: 'password' },
+  async (login, password, done) => {
+    try {
+      const result = await pool.query(
+        'SELECT * FROM users WHERE email = $1 OR username = $1',
+        [login]
+      );
+
+      if (result.rows.length === 0) {
+        return done(null, false, { message: 'User not found' });
+      }
+
+      const user = result.rows[0];
+      const isMatch = await bcrypt.compare(password, user.password);
+      
+      if (!isMatch) {
+        return done(null, false, { message: 'Incorrect password' });
+      }
+
+      return done(null, user);
+    } catch (err) {
+      return done(err);
+    }
+  }
+));
+
+passport.use(new GoogleStrategy(
+  {
+    clientID: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    callbackURL: process.env.GOOGLE_CALLBACK_URL,
+  },
+  async (accessToken, refreshToken, profile, done) => {
+    try {
+      const email = profile.emails[0].value;
+      const username = profile.displayName;
+
+      let result = await pool.query(
+        'SELECT * FROM users WHERE email = $1',
+        [email]
+      );
+
+      if (result.rows.length > 0) {
+        return done(null, result.rows[0]);
+      }
+
+      const newUser = await pool.query(
+        'INSERT INTO users (username, email, provider) VALUES ($1, $2, $3) RETURNING *',
+        [username, email, 'google']
+      );
+
+      return done(null, newUser.rows[0]);
+    } catch (err) {
+      return done(err);
+    }
+  }
+));
+
+passport.use('outlook', new LocalStrategy(
+  { usernameField: 'email', passwordField: 'password' },
+  async (email, password, done) => {
+    try {
+      const result = await pool.query(
+        'SELECT * FROM users WHERE email = $1 AND provider = $2',
+        [email, 'outlook']
+      );
+
+      if (result.rows.length === 0) {
+        return done(null, false, { message: 'Outlook user not found' });
+      }
+
+      return done(null, result.rows[0]);
+    } catch (err) {
+      return done(err);
+    }
+  }
+));
+
+passport.serializeUser((user, done) => done(null, user.id));
+
+passport.deserializeUser(async (id, done) => {
+  try {
+    const result = await pool.query('SELECT * FROM users WHERE id = $1', [id]);
+    done(null, result.rows[0]);
+  } catch (err) {
+    done(err);
+  }
+});
+
+module.exports = passport;
