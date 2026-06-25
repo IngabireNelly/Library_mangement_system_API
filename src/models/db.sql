@@ -1,0 +1,30 @@
+-- Users table
+CREATE TABLE users (
+  id SERIAL PRIMARY KEY,
+  username VARCHAR(100) NOT NULL,
+  email VARCHAR(150) UNIQUE NOT NULL,
+  password VARCHAR(255),
+  provider VARCHAR(50) DEFAULT 'local',
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Books table
+CREATE TABLE books (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(255) NOT NULL,
+  author VARCHAR(150) NOT NULL,
+  genre VARCHAR(100),
+  quantity INTEGER DEFAULT 1,
+  added_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Borrows table
+CREATE TABLE borrows (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  book_id INTEGER REFERENCES books(id) ON DELETE CASCADE,
+  borrow_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  return_date TIMESTAMP,
+  status VARCHAR(20) DEFAULT 'borrowed'
+);
